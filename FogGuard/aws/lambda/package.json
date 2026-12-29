@@ -1,0 +1,9 @@
+{
+  "name": "fogguard-lambda",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.0.0",
+    "@aws-sdk/client-sns": "^3.0.0"
+  }
+}

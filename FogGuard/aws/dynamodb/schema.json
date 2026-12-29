@@ -1,0 +1,58 @@
+{
+  "description": "FogGuard Amazon DynamoDB table schemas (On-Demand / PAY_PER_REQUEST billing for hackathon cost safety)",
+  "tables": [
+    {
+      "TableName": "FogGuardLocations",
+      "BillingMode": "PAY_PER_REQUEST",
+      "KeySchema": [
+        { "AttributeName": "userId", "KeyType": "HASH" },
+        { "AttributeName": "locationKey", "KeyType": "RANGE" }
+      ],
+      "AttributeDefinitions": [
+        { "AttributeName": "userId", "AttributeType": "S" },
+        { "AttributeName": "locationKey", "AttributeType": "S" }
+      ],
+      "sampleItem": {
+        "userId": "demo-user",
+        "locationKey": "22.57_88.36",
+        "name": "Kolkata",
+        "region": "West Bengal",
+        "country": "India",
+        "latitude": 22.5726,
+        "longitude": 88.3639,
+        "savedAt": "2026-12-20T09:00:00.000Z"
+      }
+    },
+    {
+      "TableName": "FogGuardObservations",
+      "BillingMode": "PAY_PER_REQUEST",
+      "KeySchema": [
+        { "AttributeName": "locationKey", "KeyType": "HASH" },
+        { "AttributeName": "timestamp", "KeyType": "RANGE" }
+      ],
+      "AttributeDefinitions": [
+        { "AttributeName": "locationKey", "AttributeType": "S" },
+        { "AttributeName": "timestamp", "AttributeType": "S" }
+      ],
+      "TimeToLiveSpecification": {
+        "AttributeName": "expiresAt",
+        "Enabled": true
+      },
+      "sampleItem": {
+        "locationKey": "22.57_88.36",
+        "timestamp": "2026-12-20T09:00:00.000Z",
+        "locationName": "Kolkata",
+        "latitude": 22.5726,
+        "longitude": 88.3639,
+        "temperature": "21.5",
+        "humidity": "78",
+        "visibilityKm": "UNAVAILABLE",
+        "windSpeed": "6.4",
+        "dewPoint": "17.5",
+        "fogRiskScore": "48",
+        "fogRiskCategory": "Moderate Risk",
+        "expiresAt": 1798362000
+      }
+    }
+  ]
+}

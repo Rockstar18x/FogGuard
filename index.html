@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    name="description"
+    content="FogGuard is a hyper-local fog risk monitoring and atmospheric radar dashboard powered by Open-Meteo and OpenStreetMap reverse geocoding."
+  />
+  <meta name="theme-color" content="#07111f" />
+  <title>FogGuard — Hyper-Local Fog Radar &amp; Atmospheric Monitor</title>
+
+  <link rel="icon" type="image/png" href="FogGuard/assets/fogguard-logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-risk-level="low">
+
+  <canvas id="cloud-scene" class="cloud-scene" aria-hidden="true"></canvas>
+  <div class="ambient-grid" aria-hidden="true"></div>
+
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="navbar" id="navbar">
+    <div class="container navbar-inner">
+
+      <a href="#home" class="brand" aria-label="FogGuard Home">
+        <img
+          src="FogGuard/assets/fogguard-logo.png"
+          alt="FogGuard logo"
+          class="brand-logo"
+          width="38"
+          height="38"
+        />
+        <span class="brand-name">FogGuard</span>
+      </a>
+
+      <button
+        type="button"
+        id="nav-toggle"
+        class="nav-toggle"
+        aria-label="Toggle navigation menu"
+        aria-expanded="false"
+        aria-controls="nav-panel"
+      >
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+      </button>
+
+      <div class="nav-panel" id="nav-panel">
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#home" class="nav-link active">Home</a>
+          <a href="#locality-map-section" class="nav-link">Map</a>
+          <a href="#dashboard" class="nav-link">Dashboard</a>
+          <a href="#fog-risk" class="nav-link">Risk</a>
+          <a href="#forecast" class="nav-link">Forecast</a>
+        </nav>
+
+        <div class="search-wrapper">
+          <form id="search-form" class="search-form" role="search" novalidate>
+            <label for="city-search-input" class="visually-hidden">
+              Search locality, neighbourhood, PIN code, or city
+            </label>
+            <input
+              type="search"
+              id="city-search-input"
+              class="search-input"
+              placeholder="Search locality, sector, PIN, or city..."
+              autocomplete="off"
+              aria-autocomplete="list"
+              aria-controls="city-results-dropdown"
+              aria-expanded="false"
+            />
+            <button type="submit" id="search-btn" class="search-btn" aria-label="Search locality">
+              Search
+            </button>
+            <button
+              type="button"
+              id="locate-btn"
+              class="locate-btn"
+              title="Pinpoint my exact locality using GPS"
+              aria-label="Detect my exact locality"
+            >
+              <span class="locate-dot" aria-hidden="true"></span>
+              Locate
+            </button>
+          </form>
+
+          <div
+            id="city-results-dropdown"
+            class="city-results-dropdown"
+            role="listbox"
+            aria-label="Matching localities and cities"
+            hidden
+          ></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="container status-wrapper">
+    <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden>
+      <p id="status-message" class="status-message"></p>
+      <button
+        type="button"
+        id="status-dismiss-btn"
+        class="status-dismiss-btn"
+        aria-label="Dismiss notification"
+      >
+        &times;
+      </button>
+    </div>
+
+    <div id="loading-indicator" class="loading-indicator" role="status" aria-live="polite" hidden>
+      <span class="loading-spinner" aria-hidden="true"></span>
+      <span id="loading-text">Locking onto locality &amp; fetching live weather...</span>
+    </div>
+  </div>
+
+  <main id="main-content">
+
+    <section id="home" class="hero section">
+      <div class="container hero-inner">
+        <div class="hero-content">
+          <p class="hero-badge">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            Hyper-Local Atmospheric Radar &middot; Live Telemetry
+          </p>
+          <h1 class="hero-title">See the Fog Before It Reaches Your Street.</h1>
+          <p class="hero-subtitle">
+            Live locality detection, real area photos, and 24-hour fog risk radar for your exact pin.
+          </p>
+
+          <div class="hero-actions">
+            <button type="button" id="hero-locate-btn" class="btn btn-primary">
+              <span class="locate-dot is-dark" aria-hidden="true"></span>
+              Pinpoint My Locality
+            </button>
+            <a href="#locality-map-section" id="view-map-btn" class="btn btn-secondary">
+              View Map
+            </a>
+          </div>
+
+          <div id="recent-bar" class="recent-bar" aria-label="Recent localities" hidden>
+            <span class="recent-label">Recent:</span>
+            <div id="recent-locations-bar" class="recent-chips"></div>
+          </div>
+        </div>
+
+        <aside class="hero-location-card radar-card" aria-label="Active monitoring locality">
+          <div class="radar-sweep" aria-hidden="true"></div>
+          <div id="hero-locality-photo-wrap" class="hero-photo-wrap" hidden>
+            <img id="hero-locality-photo" class="hero-photo" src="" alt="Active locality view" loading="eager" />
+            <div class="hero-photo-shade" aria-hidden="true"></div>
+            <span id="hero-photo-tag" class="hero-photo-tag">Locality View</span>
+          </div>
+          <div class="radar-card-header">
+            <p class="hero-location-label">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              Active Locality Lock
+            </p>
+            <span id="hero-local-clock" class="mono-pill">--:--</span>
+          </div>
+
+          <p id="hero-location-name" class="hero-location-name">Locating...</p>
+          <p id="hero-location-breadcrumb" class="hero-location-breadcrumb">
+            Resolving exact neighbourhood &amp; postal zone...
+          </p>
+
+          <div class="hero-precision-row">
+            <span id="hero-gps-accuracy" class="precision-pill">GPS: Standard</span>
+            <span id="hero-elevation" class="precision-pill">Elev: --</span>
+            <span id="hero-geocode-source" class="precision-pill is-verified">OSM Verified</span>
+          </div>
+
+          <p id="hero-location-coords" class="hero-location-coords mono-text">Coordinates: --</p>
+
+          <div class="hero-mini-metrics" aria-label="Live locality snapshot">
+            <div class="hero-mini-stat">
+              <span class="hero-mini-label">Temp</span>
+              <span id="hero-mini-temp" class="hero-mini-value">--</span>
+            </div>
+            <div class="hero-mini-stat">
+              <span class="hero-mini-label">Humidity</span>
+              <span id="hero-mini-humidity" class="hero-mini-value">--</span>
+            </div>
+            <div class="hero-mini-stat">
+              <span class="hero-mini-label">Visibility</span>
+              <span id="hero-mini-visibility" class="hero-mini-value">--</span>
+            </div>
+            <div class="hero-mini-stat">
+              <span class="hero-mini-label">Fog Risk</span>
+              <span id="hero-mini-risk" class="hero-mini-value">--</span>
+            </div>
+          </div>
+
+          <div class="hero-card-footer">
+            <p id="hero-last-updated" class="hero-last-updated">Waiting for live data...</p>
+            <button type="button" id="copy-coords-btn" class="btn-chip" title="Copy locality coordinates">
+              Copy Pin
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="locality-map-section" class="map-section section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Precision Locality Radar Map</h2>
+            <p class="section-subtitle">
+              Showing exact pin for <strong id="map-active-locality">selected locality</strong>.
+              Click anywhere on the map or <strong>drag the pulsing pin</strong> to fix your exact
+              street or neighbourhood.
+            </p>
+          </div>
+
+          <div class="map-controls" role="group" aria-label="Map style switcher">
+            <button type="button" class="map-toggle-btn is-active" data-map-layer="street">
+              Street &amp; Locality
+            </button>
+            <button type="button" class="map-toggle-btn" data-map-layer="satellite">
+              Satellite
+            </button>
+            <button type="button" class="map-toggle-btn" data-map-layer="dark">
+              Dark Radar
+            </button>
+          </div>
+        </div>
+
+        <div class="map-and-photo-grid">
+          <div class="map-shell">
+            <div id="locality-map" class="locality-map" aria-label="Interactive locality radar map"></div>
+            <div id="locality-map-fallback" class="map-fallback" hidden></div>
+            <div class="map-hud-legend" aria-hidden="true">
+              <span><i class="hud-dot hud-pin"></i>Exact Pin</span>
+              <span><i class="hud-dot hud-gps"></i>GPS Accuracy</span>
+              <span><i class="hud-dot hud-vis"></i>Visibility Halo</span>
+            </div>
+          </div>
+
+          <aside id="locality-gallery-card" class="locality-gallery-card" aria-label="Real locality photos">
+            <div class="gallery-stage">
+              <img
+                id="gallery-main-img"
+                class="gallery-main-img"
+                src=""
+                alt="Real photograph of your active locality"
+                title="Click to expand photo"
+              />
+              <span id="gallery-photo-badge" class="gallery-photo-badge">Loading photo...</span>
+            </div>
+            <div class="gallery-body">
+              <div class="gallery-caption-row">
+                <h3 id="gallery-photo-title" class="gallery-photo-title">Resolving locality image...</h3>
+                <a
+                  id="gallery-source-link"
+                  class="gallery-source-link"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >Source ↗</a>
+              </div>
+              <p id="gallery-photo-desc" class="gallery-photo-desc">
+                Fetching real nearby photographs &amp; satellite imagery for your exact pin.
+              </p>
+              <div id="gallery-thumbs" class="gallery-thumbs" aria-label="Nearby locality photos"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="dashboard" class="dashboard section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="section-eyebrow">Live Surface Observations</p>
+            <h2 class="section-title">
+              <span id="location-name">Loading locality...</span>
+            </h2>
+            <p class="section-subtitle locality-subtitle">
+              <span id="location-locality-tag" class="locality-badge" hidden></span>
+              <span id="location-region"></span>
+              <span id="location-country"></span>
+              <span id="location-postcode" class="postcode-pill" hidden></span>
+            </p>
+            <p id="location-coords" class="location-coords mono-text">Coordinates: --</p>
+          </div>
+
+          <div class="dashboard-controls">
+            <span id="last-updated" class="meta-text">Updated: --</span>
+            <button type="button" id="refresh-btn" class="btn btn-outline">
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="weather-grid" aria-live="polite">
+
+          <article id="card-temperature" class="weather-card spotlight-card">
+            <div class="card-top-row">
+              <h3 class="card-label">Temperature</h3>
+              <span id="metric-weather-icon" class="card-emoji" aria-hidden="true">🌡️</span>
+            </div>
+            <p class="card-value">
+              <span id="metric-temperature">--</span>
+              <span id="metric-temperature-unit" class="card-unit">&deg;C</span>
+            </p>
+            <p id="metric-temperature-note" class="card-note">Waiting for data</p>
+          </article>
+
+          <article id="card-humidity" class="weather-card spotlight-card">
+            <div class="card-top-row">
+              <h3 class="card-label">Relative Humidity</h3>
+              <span class="card-emoji" aria-hidden="true">💧</span>
+            </div>
+            <p class="card-value">
+              <span id="metric-humidity">--</span>
+              <span id="metric-humidity-unit" class="card-unit">%</span>
+            </p>
+            <p id="metric-humidity-note" class="card-note">Waiting for data</p>
+          </article>
+
+          <article id="card-visibility" class="weather-card spotlight-card">
+            <div class="card-top-row">
+              <h3 class="card-label">Visibility</h3>
+              <span class="card-emoji" aria-hidden="true">👁️</span>
+            </div>
+            <p class="card-value">
+              <span id="metric-visibility">--</span>
+              <span id="metric-visibility-unit" class="card-unit">km</span>
+            </p>
+            <p id="metric-visibility-note" class="card-note">Waiting for data</p>
+          </article>
+
+          <article id="card-wind" class="weather-card spotlight-card">
+            <div class="card-top-row">
+              <h3 class="card-label">Wind Speed</h3>
+              <span id="metric-wind-arrow" class="wind-arrow" aria-hidden="true">&uarr;</span>
+            </div>
+            <p class="card-value">
+              <span id="metric-wind">--</span>
+              <span id="metric-wind-unit" class="card-unit">km/h</span>
+            </p>
+            <p id="metric-wind-note" class="card-note">Waiting for data</p>
+          </article>
+
+          <article id="card-dewpoint" class="weather-card spotlight-card">
+            <div class="card-top-row">
+              <h3 class="card-label">Dew Point</h3>
+              <span class="card-emoji" aria-hidden="true">🫧</span>
+            </div>
+            <p class="card-value">
+              <span id="metric-dewpoint">--</span>
+              <span id="metric-dewpoint-unit" class="card-unit">&deg;C</span>
+            </p>
+            <p id="metric-dewpoint-note" class="card-note">Waiting for data</p>
+          </article>
+        </div>
+
+        <div class="context-strip">
+          <div class="context-item">
+            <span class="context-label">Temp &minus; Dew Point</span>
+            <span id="metric-spread" class="context-value">--</span>
+          </div>
+          <div class="context-item">
+            <span class="context-label">Est. Fog/Cloud Base (LCL)</span>
+            <span id="metric-cloudbase" class="context-value">--</span>
+          </div>
+          <div class="context-item">
+            <span class="context-label">Surface Pressure</span>
+            <span id="metric-pressure" class="context-value">--</span>
+          </div>
+          <div class="context-item">
+            <span class="context-label">Cloud Cover</span>
+            <span id="metric-cloudcover" class="context-value">--</span>
+          </div>
+          <div class="context-item">
+            <span class="context-label">Condition</span>
+            <span id="metric-condition" class="context-value">--</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="fog-risk" class="fog-risk section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Fog Risk Analysis</h2>
+            <p class="section-subtitle">
+              Live rule-based score from humidity, dew-point spread, wind, visibility, and cooling.
+            </p>
+          </div>
+        </div>
+
+        <div class="fog-risk-layout">
+
+          <article class="risk-score-card spotlight-card" aria-live="polite">
+            <div class="risk-score-header">
+              <span class="card-label">Current Fog Risk Score</span>
+              <span id="fog-risk-category" class="risk-category-badge">Pending Data</span>
+            </div>
+
+            <div class="risk-gauge-wrap">
+              <svg viewBox="0 0 220 130" class="risk-gauge-svg" aria-hidden="true">
+                <defs>
+                  <linearGradient id="gaugeTrackGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#34d399" stop-opacity="0.32" />
+                    <stop offset="45%" stop-color="#fbbf24" stop-opacity="0.32" />
+                    <stop offset="75%" stop-color="#fb923c" stop-opacity="0.32" />
+                    <stop offset="100%" stop-color="#f87171" stop-opacity="0.32" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M 30 110 A 80 80 0 0 1 190 110"
+                  fill="none"
+                  stroke="url(#gaugeTrackGrad)"
+                  stroke-width="14"
+                  stroke-linecap="round"
+                />
+                <path
+                  id="fog-risk-arc"
+                  d="M 30 110 A 80 80 0 0 1 190 110"
+                  fill="none"
+                  stroke="#38d6f5"
+                  stroke-width="14"
+                  stroke-linecap="round"
+                  class="risk-gauge-arc"
+                />
+                <g id="fog-risk-needle" class="risk-gauge-needle">
+                  <line x1="110" y1="110" x2="110" y2="42" stroke="#f8fafc" stroke-width="2.5" stroke-linecap="round" />
+                </g>
+                <circle cx="110" cy="110" r="6" fill="#f8fafc" />
+                <text x="26" y="127" class="gauge-tick-text">0</text>
+                <text x="110" y="18" class="gauge-tick-text" text-anchor="middle">50</text>
+                <text x="194" y="127" class="gauge-tick-text" text-anchor="end">100</text>
+              </svg>
+
+              <div class="risk-score-overlay">
+                <span id="fog-risk-score" class="risk-score-number">--</span>
+                <span class="risk-score-max">/ 100</span>
+              </div>
+            </div>
+
+            <p id="fog-setup-label" class="fog-setup-pill">Pending observations</p>
+
+            <p id="fog-risk-headline" class="risk-headline">
+              Waiting for current weather data to calculate fog risk.
+            </p>
+
+            <ul class="risk-legend" aria-label="Fog risk score scale">
+              <li><span class="legend-dot legend-low"></span>0&ndash;29: Low Risk</li>
+              <li><span class="legend-dot legend-moderate"></span>30&ndash;59: Moderate Risk</li>
+              <li><span class="legend-dot legend-high"></span>60&ndash;79: High Risk</li>
+              <li><span class="legend-dot legend-very-high"></span>80&ndash;100: Very High Risk</li>
+            </ul>
+          </article>
+
+          <article class="risk-details-card spotlight-card" aria-live="polite">
+            <h3 class="risk-details-title">Analysis Explanation</h3>
+            <p id="fog-risk-explanation" class="risk-explanation">
+              Once live readings load for the selected locality, FogGuard will evaluate relative
+              humidity, temperature&ndash;dew point spread, wind speed, visibility, and radiative
+              cooling conditions.
+            </p>
+
+            <h4 class="risk-factors-heading">Conditions Influencing the Score</h4>
+            <ul id="fog-risk-factors-list" class="risk-factors-list">
+              <li class="factor-placeholder">Waiting for live atmospheric observations...</li>
+            </ul>
+
+            <p id="fog-risk-limitations" class="risk-footnote">
+              Heuristic indicator based on live readings.
+            </p>
+          </article>
+        </div>
+
+        <aside id="browser-alerts-card" class="alert-subscribe-card browser-alerts-card" aria-label="Browser fog risk alerts">
+          <div class="alert-subscribe-copy">
+            <h3 class="alert-subscribe-title">Browser Fog Alerts</h3>
+            <p class="alert-subscribe-text">
+              Get a live pop-up alert when risk crosses your threshold.
+            </p>
+          </div>
+          <div class="alert-email-form browser-alerts-controls">
+            <label for="browser-alert-threshold" class="visually-hidden">
+              Browser alert risk threshold
+            </label>
+            <select id="browser-alert-threshold" class="alert-select">
+              <option value="30">Moderate Risk (30+)</option>
+              <option value="60" selected>High Risk (60+)</option>
+              <option value="80">Very High Risk (80+)</option>
+            </select>
+            <button type="button" id="browser-alert-toggle-btn" class="btn btn-primary btn-compact">
+              Enable Browser Alerts
+            </button>
+            <button type="button" id="browser-alert-test-btn" class="btn btn-outline">
+              Test Alert
+            </button>
+          </div>
+          <p id="browser-alert-status" class="alert-status-message" aria-live="polite">
+            Browser notifications are off. Works best on localhost or HTTPS.
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="forecast" class="forecast section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="section-eyebrow">24-Hour Outlook</p>
+            <h2 class="section-title">Fog Risk Timeline &amp; Forecast</h2>
+            <p class="section-subtitle">
+              Next 24 hours in 3-hour intervals for
+              <span id="forecast-location-label">the selected locality</span>
+            </p>
+          </div>
+          <span id="peak-fog-window" class="peak-window-badge">Peak window: --</span>
+        </div>
+
+        <div id="forecast-chart" class="forecast-chart-card" aria-live="polite">
+          <p class="chart-empty">Loading 24-hour fog risk curve...</p>
+        </div>
+
+        <div id="hourly-forecast-container" class="forecast-grid" aria-live="polite">
+          <p id="forecast-empty-state" class="forecast-empty-state">
+            Forecast data will appear once live weather readings load.
+          </p>
+        </div>
+
+        <p id="forecast-availability-note" class="forecast-availability-note"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p class="footer-title">FogGuard</p>
+      <div class="footer-meta">
+        <span>
+          <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+          &middot;
+          <a href="https://www.openstreetmap.org/" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
+          &middot; &copy; <span id="current-year">2026</span>
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="photo-lightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-label="Expanded locality photo" hidden>
+    <div class="lightbox-card">
+      <button type="button" id="lightbox-close-btn" class="lightbox-close-btn" aria-label="Close photo viewer">&times;</button>
+      <img id="lightbox-img" class="lightbox-img" src="" alt="" />
+      <div class="lightbox-footer">
+        <div>
+          <p id="lightbox-title" class="lightbox-title"></p>
+          <p id="lightbox-meta" class="lightbox-meta"></p>
+        </div>
+        <a id="lightbox-source-link" class="btn-chip" href="#" target="_blank" rel="noopener noreferrer">Open Source ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+    defer
+  ></script>
+  <script src="js/cloud-scene.js" defer></script>
+  <script src="js/fog-prediction.js" defer></script>
+  <script src="js/weather.js" defer></script>
+  <script src="js/locality-map.js" defer></script>
+  <script src="js/locality-image.js" defer></script>
+  <script src="js/forecast.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

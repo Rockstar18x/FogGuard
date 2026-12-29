@@ -1,0 +1,122 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: FogGuard weather API and threshold-filtered SNS email alerts
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: "*"
+    Description: Browser origin allowed to call the API; use the exact deployed website origin.
+
+Resources:
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "FogGuardAlerts-${AWS::StackName}"
+
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: subscriptionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: subscriptionId
+          KeyType: HASH
+
+  ObservationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: locationKey
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: locationKey
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  FogGuardApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+
+  WeatherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambda/
+      Handler: weather-handler.handler
+      Runtime: nodejs22.x
+      Timeout: 15
+      Environment:
+        Variables:
+          OBSERVATIONS_TABLE: !Ref ObservationsTable
+          ALERT_TOPIC_ARN: !Ref AlertsTopic
+          ALERT_THRESHOLD: "60"
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref ObservationsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: !Ref AlertsTopic
+      Events:
+        WeatherRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogGuardApi
+            Path: /weather
+            Method: GET
+
+  AlertSubscribeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambda/
+      Handler: alert-subscribe-handler.handler
+      Runtime: nodejs22.x
+      Timeout: 15
+      Environment:
+        Variables:
+          ALERTS_TABLE: !Ref AlertsTable
+          ALERT_TOPIC_ARN: !Ref AlertsTopic
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref AlertsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Subscribe
+              Resource: !Ref AlertsTopic
+      Events:
+        AlertSubscribeRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogGuardApi
+            Path: /alerts
+            Method: POST
+
+Outputs:
+  ApiBaseUrl:
+    Description: Set this URL as awsApiBaseUrl in js/weather.js
+    Value: !Sub "https://${FogGuardApi}.execute-api.${AWS::Region}.amazonaws.com"
+  AlertsTopicArn:
+    Description: SNS topic used for email alerts
+    Value: !Ref AlertsTopic
